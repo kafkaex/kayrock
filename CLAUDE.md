@@ -55,7 +55,7 @@ mix kayrock.fetch_kafka_messages 4.4.0
 
 1. `lib/mix/tasks/gen.kafka_protocol.ex` - Mix task that invokes code generation
 2. `lib/kayrock/generate/api_table.ex` - **The** allowlist of APIs and the max version generated for each. Raise a max here to add a version.
-3. `lib/kayrock/generate/schema_source.ex` - `kpro_schema`-shaped schema source. Versions `<= ApiTable.kpro_max_versions` come from `:kpro_schema` (so existing generated code stays byte-identical); higher versions come from the JSON specs. `validate!/0` runs before generation (rejects `latestVersionUnstable` versions, gaps, unknown APIs).
+3. `lib/kayrock/generate/schema_source.ex` - `kpro_schema`-shaped schema source. Versions `<= ApiTable.kpro_max_versions` come from `:kpro_schema` (so existing generated code stays byte-identical, except the Fetch v7-v11 correction below); higher versions come from the JSON specs. `validate!/0` runs before generation (rejects `latestVersionUnstable` versions, gaps, unknown APIs).
 4. `lib/kayrock/generate/json_spec.ex` - Translates Apache Kafka JSON message specs (`priv/kafka_messages/<version>/`, vendored by `mix kayrock.fetch_kafka_messages`) into kpro-shaped schemas: versions/nullableVersions/flexibleVersions, `[]T`, nested structs, `commonStructs`, compact encodings, header versions, and named tagged fields (`taggedVersions` -> `{name, {:tagged_field, [tag:, type:, default:, nullable:]}}`, sorted by tag, just before `tagged_fields`).
 5. `lib/kayrock/generate.ex` - Core macro-based code generation logic
 6. Outputs generated modules to `lib/generated/`
@@ -68,7 +68,7 @@ Beyond kpro's types the generator understands `:uuid` (16-byte binary; `nil` ser
 
 Nested structs are decoded by `deserialize_field/4` clauses scoped by the struct's field name; when two nested structs in one response share a field name (e.g. StreamsGroupDescribe v1 `topology.subtopologies` / `topology_description.subtopologies`) they are scoped by path (`:"topology.subtopologies"`) instead. A required (non-nullable) top-level struct field defaults to `nil`, so its type is `nil | %{...}`.
 
-Known `kpro_schema` quirk kept for compatibility: Fetch v7-v11 `forgotten_topics_data[].partitions` is modelled as an array of structs (Kafka defines `[]int32`).
+`kpro_schema` correction: Fetch v7-v11 `forgotten_topics_data[].partitions` is an array of structs in `kpro_schema`, but Kafka defines `[]int32`. `SchemaSource.req/2` replaces it with `{:array, :int32}` (since 1.1.1), so only that field differs from `kpro_schema`.
 
 ### Tagged fields (KIP-482)
 

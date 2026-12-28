@@ -224,7 +224,8 @@ defmodule Kayrock.RecordBatch do
         %{
           msg
           | offset: determine_offset(batch_offset, msg.offset, ix),
-            timestamp: determine_timestamp(first_timestamp, max_timestamp, msg.timestamp)
+            timestamp:
+              determine_timestamp(attributes, first_timestamp, max_timestamp, msg.timestamp)
         }
       end)
 
@@ -466,12 +467,18 @@ defmodule Kayrock.RecordBatch do
   defp determine_offset(batch_offset, 0, ix), do: batch_offset + ix
   defp determine_offset(batch_offset, offset_delta, _ix), do: batch_offset + offset_delta
 
-  defp determine_timestamp(-1, max_timestamp, timestamp_offset)
+  # LogAppendTime (attributes bit 3): the broker writes its append time to max_timestamp only, and
+  # it applies to every record in the batch.
+  defp determine_timestamp(attributes, _, max_timestamp, _) when (attributes &&& 8) != 0 do
+    max_timestamp
+  end
+
+  defp determine_timestamp(_, -1, max_timestamp, timestamp_offset)
        when is_integer(max_timestamp) and max_timestamp > 0 do
     max_timestamp + timestamp_offset
   end
 
-  defp determine_timestamp(first_timestamp, _, timestamp_offset) do
+  defp determine_timestamp(_, first_timestamp, _, timestamp_offset) do
     first_timestamp + timestamp_offset
   end
 

@@ -137,9 +137,8 @@ defmodule Kayrock.Generate.JsonSpecTest do
 
     test "known :kpro_schema bug: Fetch v7+ forgotten_topics_data partitions", %{spec: spec} do
       # Kafka defines ForgottenTopicsData.Partitions as []int32; kpro_schema
-      # (and therefore Kayrock's existing Fetch v7-v11 structs, which must not
-      # change) models it as an array of partition structs.  Only an empty
-      # forgotten_topics_data list encodes correctly with those versions.
+      # models it as an array of partition structs.  SchemaSource.req/2 corrects
+      # it for the generated Fetch v7-v11 structs.
       json = JsonSpec.request_schema(spec, :fetch, 7)
 
       assert {:array, [topic: :string, partitions: {:array, :int32}]} =

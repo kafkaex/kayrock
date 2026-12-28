@@ -45,6 +45,97 @@ defmodule Kayrock.MessageSerdeTest do
            }
   end
 
+  describe "compressed message set offsets" do
+    test "v1 wrappers with relative inner offsets resolve against the last inner offset" do
+      data =
+        gzip_wrapper(1, 2, [{0, "a"}, {1, "b"}, {2, "c"}]) <>
+          gzip_wrapper(1, 5, [{0, "d"}, {1, "e"}, {2, "f"}])
+
+      assert offsets_and_values(data) ==
+               [{0, "a"}, {1, "b"}, {2, "c"}, {3, "d"}, {4, "e"}, {5, "f"}]
+    end
+
+    test "v1 wrapper with gaps between inner offsets keeps the gaps" do
+      data = gzip_wrapper(1, 104, [{0, "a"}, {4, "b"}])
+
+      assert offsets_and_values(data) == [{100, "a"}, {104, "b"}]
+    end
+
+    test "v1 wrapper with a single message takes the wrapper offset" do
+      assert offsets_and_values(gzip_wrapper(1, 7, [{0, "a"}])) == [{7, "a"}]
+    end
+
+    test "v0 wrapper with absolute inner offsets is left unchanged" do
+      data = gzip_wrapper(0, 102, [{100, "a"}, {101, "b"}, {102, "c"}])
+
+      assert offsets_and_values(data) == [{100, "a"}, {101, "b"}, {102, "c"}]
+    end
+  end
+
+  describe "LogAppendTime" do
+    test "v2 records take the batch max_timestamp" do
+      assert [%RecordBatch{records: records}] = RecordBatch.deserialize(v2_batch(8, 9999))
+      assert Enum.map(records, & &1.timestamp) == [9999, 9999]
+    end
+
+    test "v2 CreateTime records keep their own timestamps" do
+      assert [%RecordBatch{records: records}] = RecordBatch.deserialize(v2_batch(0, 1005))
+      assert Enum.map(records, & &1.timestamp) == [1000, 1005]
+    end
+
+    test "compressed v1 messages take the wrapper's timestamp and type" do
+      inner = message(1, 0, 0, "a", 1000) <> message(1, 1, 0, "b", 1005)
+      data = message(1, 1, 1 + 8, :zlib.gzip(inner), 9999)
+
+      assert %MessageSet{messages: messages} = RecordBatch.deserialize(data)
+
+      assert Enum.map(messages, &{&1.offset, &1.timestamp, &1.timestamp_type, &1.attributes}) ==
+               [{0, 9999, 8, 8}, {1, 9999, 8, 8}]
+    end
+
+    test "compressed v1 CreateTime messages keep their own timestamps" do
+      inner = message(1, 0, 0, "a", 1000) <> message(1, 1, 0, "b", 1005)
+      data = message(1, 1, 1, :zlib.gzip(inner), 1005)
+
+      assert %MessageSet{messages: messages} = RecordBatch.deserialize(data)
+
+      assert Enum.map(messages, &{&1.timestamp, &1.timestamp_type}) == [{1000, 0}, {1005, 0}]
+    end
+  end
+
+  # The broker rewrites only the batch header, so record deltas still hold the producer's times.
+  defp v2_batch(attributes, max_timestamp) do
+    batch = %RecordBatch{
+      attributes: attributes,
+      records: [%Record{value: "a", timestamp: 1000}, %Record{value: "b", timestamp: 1005}]
+    }
+
+    <<_size::32, head::binary-size(35), _max_timestamp::64, rest::binary>> =
+      IO.iodata_to_binary(RecordBatch.serialize(batch))
+
+    <<head::binary, max_timestamp::64, rest::binary>>
+  end
+
+  defp offsets_and_values(data) do
+    %MessageSet{messages: messages} = RecordBatch.deserialize(data)
+    Enum.map(messages, &{&1.offset, &1.value})
+  end
+
+  defp gzip_wrapper(magic, wrapper_offset, inner) do
+    inner_set = for {offset, value} <- inner, into: <<>>, do: message(magic, offset, 0, value)
+    message(magic, wrapper_offset, 1, :zlib.gzip(inner_set))
+  end
+
+  defp message(magic, offset, attributes, value, timestamp \\ 1000) do
+    timestamp = if magic == 1, do: <<timestamp::64>>, else: <<>>
+
+    body =
+      <<magic::8, attributes::8, timestamp::binary, -1::32-signed, byte_size(value)::32,
+        value::binary>>
+
+    <<offset::64, byte_size(body) + 4::32, :erlang.crc32(body)::32, body::binary>>
+  end
+
   test "deserialize v2 message format" do
     msg_set_data =
       <<0, 0, 0, 0, 0, 0, 0, 36, 0, 0, 0, 79, 0, 0, 0, 0, 2, 203, 22, 157, 17, 0, 0, 0, 0, 0, 2,
