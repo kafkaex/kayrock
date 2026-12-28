@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the broker's append time instead of the producer's timestamp. This covers v2
   record batches and compressed v1 message sets, whose messages now also report
   the LogAppendTime type in `timestamp_type` and `attributes`.
+- Zstandard compression on OTP 28+ now uses the native `:zstd` module in
+  interactive code loading (`mix test`, `iex -S mix`). Kayrock did not find the
+  module there, so it used `:ezstd` and raised when `:ezstd` was not installed.
+  Kayrock now selects the Zstandard backend at compile time.
 
 ## [1.1.0] - 2026-11-07
 
