@@ -72,6 +72,50 @@ defmodule Kayrock.MessageSerdeTest do
     end
   end
 
+  describe "LogAppendTime" do
+    test "v2 records take the batch max_timestamp" do
+      assert [%RecordBatch{records: records}] = RecordBatch.deserialize(v2_batch(8, 9999))
+      assert Enum.map(records, & &1.timestamp) == [9999, 9999]
+    end
+
+    test "v2 CreateTime records keep their own timestamps" do
+      assert [%RecordBatch{records: records}] = RecordBatch.deserialize(v2_batch(0, 1005))
+      assert Enum.map(records, & &1.timestamp) == [1000, 1005]
+    end
+
+    test "compressed v1 messages take the wrapper's timestamp and type" do
+      inner = message(1, 0, 0, "a", 1000) <> message(1, 1, 0, "b", 1005)
+      data = message(1, 1, 1 + 8, :zlib.gzip(inner), 9999)
+
+      assert %MessageSet{messages: messages} = RecordBatch.deserialize(data)
+
+      assert Enum.map(messages, &{&1.offset, &1.timestamp, &1.timestamp_type, &1.attributes}) ==
+               [{0, 9999, 8, 8}, {1, 9999, 8, 8}]
+    end
+
+    test "compressed v1 CreateTime messages keep their own timestamps" do
+      inner = message(1, 0, 0, "a", 1000) <> message(1, 1, 0, "b", 1005)
+      data = message(1, 1, 1, :zlib.gzip(inner), 1005)
+
+      assert %MessageSet{messages: messages} = RecordBatch.deserialize(data)
+
+      assert Enum.map(messages, &{&1.timestamp, &1.timestamp_type}) == [{1000, 0}, {1005, 0}]
+    end
+  end
+
+  # The broker rewrites only the batch header, so record deltas still hold the producer's times.
+  defp v2_batch(attributes, max_timestamp) do
+    batch = %RecordBatch{
+      attributes: attributes,
+      records: [%Record{value: "a", timestamp: 1000}, %Record{value: "b", timestamp: 1005}]
+    }
+
+    <<_size::32, head::binary-size(35), _max_timestamp::64, rest::binary>> =
+      IO.iodata_to_binary(RecordBatch.serialize(batch))
+
+    <<head::binary, max_timestamp::64, rest::binary>>
+  end
+
   defp offsets_and_values(data) do
     %MessageSet{messages: messages} = RecordBatch.deserialize(data)
     Enum.map(messages, &{&1.offset, &1.value})
@@ -82,8 +126,8 @@ defmodule Kayrock.MessageSerdeTest do
     message(magic, wrapper_offset, 1, :zlib.gzip(inner_set))
   end
 
-  defp message(magic, offset, attributes, value) do
-    timestamp = if magic == 1, do: <<1000::64>>, else: <<>>
+  defp message(magic, offset, attributes, value, timestamp \\ 1000) do
+    timestamp = if magic == 1, do: <<timestamp::64>>, else: <<>>
 
     body =
       <<magic::8, attributes::8, timestamp::binary, -1::32-signed, byte_size(value)::32,

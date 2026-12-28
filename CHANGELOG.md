@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so offsets were too high for any set of two or more messages not starting at
   offset 0, and a consumer advancing past them skipped records. This affects
   Fetch v2-v3 responses and data still stored in the v1 message format.
+- Records from topics with `message.timestamp.type=LogAppendTime` decode with
+  the broker's append time instead of the producer's timestamp. This covers v2
+  record batches and compressed v1 message sets, whose messages now also report
+  the LogAppendTime type in `timestamp_type` and `attributes`.
 
 ## [1.1.0] - 2026-11-07
 

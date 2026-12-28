@@ -85,6 +85,7 @@ defmodule Kayrock.MessageSet do
           |> Kayrock.Compression.decompress(value)
           |> do_deserialize([], 0)
           |> correct_offsets(offset)
+          |> apply_log_append_time(magic, attributes, timestamp)
           |> Enum.reverse()
       end
 
@@ -103,6 +104,17 @@ defmodule Kayrock.MessageSet do
       base_offset -> Enum.map(messages, &%{&1 | offset: &1.offset + base_offset})
     end
   end
+
+  # With LogAppendTime the broker stamps only the v1 wrapper; inner messages still hold the
+  # producer's timestamp and type.
+  defp apply_log_append_time(messages, 1, attributes, timestamp) when (attributes &&& 8) != 0 do
+    Enum.map(
+      messages,
+      &%{&1 | timestamp: timestamp, timestamp_type: 8, attributes: &1.attributes ||| 8}
+    )
+  end
+
+  defp apply_log_append_time(messages, _magic, _attributes, _timestamp), do: messages
 
   defp create_message_set([], _compression_type), do: {"", 0}
 
