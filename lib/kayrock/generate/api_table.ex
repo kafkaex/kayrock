@@ -16,7 +16,9 @@ defmodule Kayrock.Generate.ApiTable do
     * versions up to and including `kpro_max_versions/0` (what
       `kafka_protocol`'s `:kpro_schema` defines, i.e. everything Kayrock
       generated before the JSON-driven generator existed) are read from
-      `:kpro_schema`, so their generated code stays byte-for-byte identical;
+      `:kpro_schema`, so their generated code stays byte-for-byte identical
+      (except Fetch v7-v11 `forgotten_topics_data[].partitions`, corrected by
+      `Kayrock.Generate.SchemaSource`);
     * versions above that are translated from the vendored Apache Kafka JSON
       message specs (`priv/kafka_messages/<kafka_spec_version/0>/`) by
       `Kayrock.Generate.JsonSpec`.

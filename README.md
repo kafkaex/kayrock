@@ -131,8 +131,9 @@ Schemas come from two sources:
   another tag) with `mix kayrock.fetch_kafka_messages <tag>`.
 - **`kafka_protocol`'s `kpro_schema`** for every version Kayrock generated
   before the JSON-driven generator existed, so those structs and their wire
-  encoding stay byte-for-byte identical. (Kafka 4.x also dropped many old
-  versions from its JSON files, per KIP-896.)
+  encoding stay byte-for-byte identical. The one exception is Fetch v7-v11
+  `forgotten_topics_data[].partitions`, corrected to Kafka's `[]int32` in 1.1.1.
+  (Kafka 4.x also dropped many old versions from its JSON files, per KIP-896.)
 
 In JSON-derived versions, KIP-482 tagged fields are ordinary struct fields: a
 field left at its default is not sent, and a decoded response fills them in

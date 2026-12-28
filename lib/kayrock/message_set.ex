@@ -95,18 +95,12 @@ defmodule Kayrock.MessageSet do
     Enum.reverse(List.flatten(acc))
   end
 
-  # All other cases, compressed inner messages should have relative offset, with below attributes:
-  #   - The container message should have the 'real' offset
-  #   - The container message's offset should be the 'real' offset of the last message in the compressed batch
-  defp correct_offsets(messages, real_offset) do
-    max_relative_offset = messages |> List.last() |> Map.fetch!(:offset)
-
-    if max_relative_offset == real_offset do
-      messages
-    else
-      Enum.map(messages, fn msg ->
-        Map.update!(msg, :offset, &(&1 + real_offset))
-      end)
+  # The wrapper carries the absolute offset of the last inner message. Inner offsets are either
+  # already absolute (v0, base 0) or relative to the start of the compressed set (v1).
+  defp correct_offsets(messages, wrapper_offset) do
+    case wrapper_offset - List.last(messages).offset do
+      0 -> messages
+      base_offset -> Enum.map(messages, &%{&1 | offset: &1.offset + base_offset})
     end
   end
 

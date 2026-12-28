@@ -45,6 +45,53 @@ defmodule Kayrock.MessageSerdeTest do
            }
   end
 
+  describe "compressed message set offsets" do
+    test "v1 wrappers with relative inner offsets resolve against the last inner offset" do
+      data =
+        gzip_wrapper(1, 2, [{0, "a"}, {1, "b"}, {2, "c"}]) <>
+          gzip_wrapper(1, 5, [{0, "d"}, {1, "e"}, {2, "f"}])
+
+      assert offsets_and_values(data) ==
+               [{0, "a"}, {1, "b"}, {2, "c"}, {3, "d"}, {4, "e"}, {5, "f"}]
+    end
+
+    test "v1 wrapper with gaps between inner offsets keeps the gaps" do
+      data = gzip_wrapper(1, 104, [{0, "a"}, {4, "b"}])
+
+      assert offsets_and_values(data) == [{100, "a"}, {104, "b"}]
+    end
+
+    test "v1 wrapper with a single message takes the wrapper offset" do
+      assert offsets_and_values(gzip_wrapper(1, 7, [{0, "a"}])) == [{7, "a"}]
+    end
+
+    test "v0 wrapper with absolute inner offsets is left unchanged" do
+      data = gzip_wrapper(0, 102, [{100, "a"}, {101, "b"}, {102, "c"}])
+
+      assert offsets_and_values(data) == [{100, "a"}, {101, "b"}, {102, "c"}]
+    end
+  end
+
+  defp offsets_and_values(data) do
+    %MessageSet{messages: messages} = RecordBatch.deserialize(data)
+    Enum.map(messages, &{&1.offset, &1.value})
+  end
+
+  defp gzip_wrapper(magic, wrapper_offset, inner) do
+    inner_set = for {offset, value} <- inner, into: <<>>, do: message(magic, offset, 0, value)
+    message(magic, wrapper_offset, 1, :zlib.gzip(inner_set))
+  end
+
+  defp message(magic, offset, attributes, value) do
+    timestamp = if magic == 1, do: <<1000::64>>, else: <<>>
+
+    body =
+      <<magic::8, attributes::8, timestamp::binary, -1::32-signed, byte_size(value)::32,
+        value::binary>>
+
+    <<offset::64, byte_size(body) + 4::32, :erlang.crc32(body)::32, body::binary>>
+  end
+
   test "deserialize v2 message format" do
     msg_set_data =
       <<0, 0, 0, 0, 0, 0, 0, 36, 0, 0, 0, 79, 0, 0, 0, 0, 2, 203, 22, 157, 17, 0, 0, 0, 0, 0, 2,
