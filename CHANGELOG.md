@@ -19,8 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   partition. Fetch v12+ already handled it.
 - Fetch v7-v11 requests serialize `forgotten_topics_data[].partitions` as a
   list of partition ids (`[]int32`), as Kafka defines it. They were modelled
-  as partition structs (inherited from `kpro_schema`), so any non-empty value
-  either raised or produced a malformed request. An empty list is unchanged.
+  as partition structs (inherited from `kpro_schema`), which raised or produced
+  a malformed request. An empty list is unchanged. **If you pass this field:**
+  use partition ids, e.g. `%{topic: "t", partitions: [0, 1]}`; the old partition
+  maps now raise `Kayrock.InvalidRequestError`.
+- Compressed v1 message sets decode with the right offsets. The wrapper holds
+  the offset of the last inner message, but it was added to every inner offset,
+  so offsets were too high for any set of two or more messages not starting at
+  offset 0, and a consumer advancing past them skipped records. This affects
+  Fetch v2-v3 responses and data still stored in the v1 message format.
 
 ## [1.1.0] - 2026-11-07
 
