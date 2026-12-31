@@ -1,7 +1,7 @@
 # Kayrock
 
-[![CI Checks](https://github.com/kafkaex/kayrock/actions/workflows/checks.yml/badge.svg?branch=master)](https://github.com/kafkaex/kayrock/actions/workflows/checks.yml)
-[![CI Tests](https://github.com/kafkaex/kayrock/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/kafkaex/kayrock/actions/workflows/test.yml)
+[![Static Checks](https://github.com/kafkaex/kayrock/actions/workflows/static-checks.yml/badge.svg?branch=master)](https://github.com/kafkaex/kayrock/actions/workflows/static-checks.yml)
+[![Unit Tests](https://github.com/kafkaex/kayrock/actions/workflows/unit-tests.yml/badge.svg?branch=master)](https://github.com/kafkaex/kayrock/actions/workflows/unit-tests.yml)
 [![Module Version](https://img.shields.io/hexpm/v/kayrock.svg)](https://hex.pm/packages/kayrock)
 [![Hex Docs](https://img.shields.io/badge/hex-docs-lightgreen.svg)](https://hexdocs.pm/kayrock/)
 [![Total Download](https://img.shields.io/hexpm/dt/kayrock.svg)](https://hex.pm/packages/kayrock)
